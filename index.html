@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>지뢰심기</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: #1a1a1a;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #111;
+  }
+  #app {
+    max-width: 420px;
+    margin: 0 auto;
+    min-height: 100vh;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 1.5rem 1rem 2.5rem;
+  }
+  h1 { font-size: 26px; font-weight: 600; margin: 0.5rem 0 0; text-align: center; }
+  button {
+    font-family: inherit;
+    font-size: 15px;
+    border: 1px solid #d8d8d8;
+    background: #fafafa;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.08s;
+  }
+  button:hover { background: #f0f0f0; }
+  button:active { transform: scale(0.97); }
+  .screen { width: 100%; display: flex; flex-direction: column; align-items: center; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="screen-start" class="screen" style="gap:1.5rem; padding:1.5rem 0;">
+    <h1>지뢰심기</h1>
+    <svg width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="#d32f2f" stroke-width="1.8" aria-hidden="true">
+      <circle cx="11" cy="13" r="8"/>
+      <path d="M11 5l1.5-2.5M16 4l1.5 1.5M14.5 2.5l2 2" stroke-linecap="round"/>
+      <circle cx="17" cy="4" r="1.3" fill="#d32f2f" stroke="none"/>
+    </svg>
+    <ul style="margin:0; padding:0; list-style:none; font-size:14px; color:#555; line-height:1.7; text-align:center; max-width:280px; display:flex; flex-direction:column; gap:14px;">
+      <li>상하좌우로 이동하며 숫자를 먹습니다.</li>
+      <li>먹은 숫자 총합의 끝자리가 지뢰넘버와<br>일치할 시 해당 자리에 지뢰가 심어집니다.</li>
+      <li>지뢰가 심어진 위치를 밟으면 지뢰 폭발!</li>
+    </ul>
+    <div style="display:flex; flex-direction:column; gap:10px; width:100%; max-width:240px;">
+      <button id="btn-go-game" style="height:48px; font-size:15px;">게임 스타트</button>
+      <button id="btn-go-rank" style="height:48px; font-size:15px;">랭킹 보기</button>
+    </div>
+  </div>
+
+  <div id="screen-rank" class="screen" style="display:none; gap:1.25rem; padding:1.5rem 0;">
+    <h1>랭킹</h1>
+    <div id="rank-list" style="width:100%; max-width:320px; display:flex; flex-direction:column; gap:8px;"></div>
+    <button id="btn-rank-back" style="width:100%; max-width:240px; height:48px;">처음으로</button>
+  </div>
+
+  <div id="screen-game" class="screen" style="display:none; gap:1.25rem; padding:1rem 0; position:relative;">
+
+    <div id="mine-reveal-overlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; flex-direction:column; align-items:center; justify-content:center; gap:1.5rem;">
+      <div style="font-size:16px; color:#fff; opacity:0.85;">이번 게임의 지뢰 넘버</div>
+      <div id="mine-reveal-numbers" style="font-size:64px; font-weight:700; color:#ff5252; letter-spacing:4px;">-, -</div>
+      <div style="font-size:13px; color:#bbb;">잠시 후 게임이 시작됩니다</div>
+    </div>
+
+    <div id="timer-box" style="width:100%; max-width:280px; background:#f4f4f4; border-radius:14px; padding:1rem; text-align:center;">
+      <div style="font-size:13px; color:#777; margin-bottom:4px;">남은 시간</div>
+      <div id="timer" style="font-size:40px; font-weight:600; color:#111;">30<span style="font-size:16px; font-weight:500; margin-left:2px;">s</span></div>
+    </div>
+
+    <div id="gameover-title-box" style="display:none; width:100%; max-width:280px; background:#fdecea; border-radius:14px; padding:1rem; text-align:center;">
+      <div style="font-size:20px; font-weight:700; color:#d32f2f;">GAME OVER</div>
+      <div id="gameover-subtext" style="font-size:13px; color:#777; margin-top:4px;">지뢰가 터졌습니다!</div>
+    </div>
+
+    <div id="board" style="display:grid; grid-template-columns:repeat(3, 84px); grid-template-rows:repeat(3, 84px); gap:6px;"></div>
+
+    <div id="status" style="font-size:14px; color:#555; min-height:20px; text-align:center;"></div>
+
+    <div id="controls-box" style="display:flex; flex-direction:column; align-items:center; gap:14px;">
+      <button id="up" style="width:64px; height:56px;" aria-label="위로 이동"><span aria-hidden="true" style="font-size:22px; line-height:1;">&#9650;</span></button>
+      <div style="display:flex; gap:18px;">
+        <button id="left" style="width:64px; height:56px;" aria-label="왼쪽으로 이동"><span aria-hidden="true" style="font-size:22px; line-height:1;">&#9664;</span></button>
+        <button id="down" style="width:64px; height:56px;" aria-label="아래로 이동"><span aria-hidden="true" style="font-size:22px; line-height:1;">&#9660;</span></button>
+        <button id="right" style="width:64px; height:56px;" aria-label="오른쪽으로 이동"><span aria-hidden="true" style="font-size:22px; line-height:1;">&#9654;</span></button>
+      </div>
+    </div>
+
+    <div id="gameover-panel" style="display:none; width:100%; max-width:280px; flex-direction:column; align-items:center; gap:12px;">
+      <div style="display:flex; gap:8px; width:100%;">
+        <input id="nickname-input" type="text" placeholder="닉네임 입력" maxlength="12" style="flex:1; height:44px; border:1px solid #d8d8d8; border-radius:10px; padding:0 12px; font-size:14px;">
+        <button id="btn-register-rank" style="height:44px; padding:0 16px; white-space:nowrap;">등록</button>
+      </div>
+      <div id="register-status" style="font-size:12px; color:#1976d2; min-height:14px;"></div>
+
+      <div style="display:flex; gap:10px; width:100%;">
+        <button id="btn-gameover-restart" style="flex:1; height:48px;">다시하기</button>
+        <button id="btn-gameover-rank" style="flex:1; height:48px;">랭킹 보기</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  const SIZE = 3;
+  const TIME_LIMIT = 30;
+  const SUPABASE_URL = 'https://reygasuaivjgmqlyfelg.supabase.co';
+  const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJleWdhc3VhaXZqZ21xbHlmZWxnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE4NjU4NTgsImV4cCI6MjA5NzQ0MTg1OH0.EX4Uyb8spWLIQxlD2xy75L5j3hrvCxydzKnhrlRTAp4';
+  let grid, playerR, playerC, score, moveCount, mines, pending, gameOver, explodedCell;
+  let timeLeft, timerInterval;
+  let mineDigits, prevR, prevC;
+
+  function rnd(){ return Math.floor(Math.random()*9)+1; }
+  function key(r,c){ return r+'_'+c; }
+
+  function pickMineDigits(){
+    const evens = [0,2,4,6,8];
+    const odds = [1,3,5,7,9];
+    const e = evens[Math.floor(Math.random()*evens.length)];
+    const o = odds[Math.floor(Math.random()*odds.length)];
+    return [e, o].sort((a,b) => a-b);
+  }
+
+  function showScreen(name){
+    document.getElementById('screen-start').style.display = name === 'start' ? 'flex' : 'none';
+    document.getElementById('screen-rank').style.display = name === 'rank' ? 'flex' : 'none';
+    document.getElementById('screen-game').style.display = name === 'game' ? 'flex' : 'none';
+  }
+
+  async function loadScores(){
+    try {
+      const res = await fetch(
+        SUPABASE_URL + '/rest/v1/rankings?select=nickname,score,created_at&order=score.desc&limit=8',
+        {
+          headers: {
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': 'Bearer ' + SUPABASE_ANON_KEY
+          }
+        }
+      );
+      if(!res.ok) throw new Error('fetch failed');
+      const data = await res.json();
+      return data.map(d => ({ nickname: d.nickname, score: d.score, time: d.created_at ? new Date(d.created_at).getTime() : null }));
+    } catch (e) {
+      console.error('랭킹 불러오기 실패:', e);
+      return null; // 네트워크 오류와 빈 목록을 구분하기 위해 null 반환
+    }
+  }
+
+  async function saveScore(finalScore, nickname){
+    try {
+      const res = await fetch(SUPABASE_URL + '/rest/v1/rankings', {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_ANON_KEY,
+          'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json',
+          'Prefer': 'return=minimal'
+        },
+        body: JSON.stringify({ nickname: nickname || '익명', score: finalScore })
+      });
+      return res.ok;
+    } catch (e) {
+      console.error('점수 등록 실패:', e);
+      return false;
+    }
+  }
+
+  function formatDateTime(ts){
+    const d = new Date(ts);
+    const pad = n => String(n).padStart(2, '0');
+    return (d.getMonth()+1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  async function renderRanking(){
+    const listEl = document.getElementById('rank-list');
+    listEl.innerHTML = '<div style="font-size:13px; color:#777; text-align:center;">불러오는 중...</div>';
+
+    const scores = await loadScores();
+
+    if(scores === null){
+      listEl.innerHTML = '<div style="font-size:13px; color:#d32f2f; text-align:center;">랭킹을 불러오지 못했습니다.<br>네트워크 연결을 확인해주세요.</div>';
+      return;
+    }
+    if(scores.length === 0){
+      listEl.innerHTML = '<div style="font-size:13px; color:#777; text-align:center;">아직 기록이 없습니다.</div>';
+      return;
+    }
+
+    const top = scores;
+    listEl.innerHTML = '';
+    top.forEach((entry, idx) => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; padding:10px 14px; background:#f4f4f4; border-radius:10px; gap:8px;';
+
+      const left = document.createElement('div');
+      left.style.cssText = 'display:flex; align-items:center; gap:8px; min-width:0;';
+      const rankSpan = document.createElement('span');
+      rankSpan.style.cssText = 'font-size:13px; color:#999; flex-shrink:0;';
+      rankSpan.textContent = (idx+1) + '위';
+      const nameSpan = document.createElement('span');
+      nameSpan.style.cssText = 'font-size:15px; font-weight:600; color:#111; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+      nameSpan.textContent = entry.nickname || '익명';
+      left.appendChild(rankSpan);
+      left.appendChild(nameSpan);
+
+      const right = document.createElement('div');
+      right.style.cssText = 'display:flex; flex-direction:column; align-items:flex-end; flex-shrink:0;';
+      const scoreSpan = document.createElement('span');
+      scoreSpan.style.cssText = 'font-size:16px; font-weight:700; color:#111;';
+      scoreSpan.textContent = entry.score + '점';
+      const timeSpan = document.createElement('span');
+      timeSpan.style.cssText = 'font-size:11px; color:#999;';
+      timeSpan.textContent = entry.time ? formatDateTime(entry.time) : '';
+      right.appendChild(scoreSpan);
+      right.appendChild(timeSpan);
+
+      row.appendChild(left);
+      row.appendChild(right);
+      listEl.appendChild(row);
+    });
+  }
+
+  function init(){
+    document.getElementById('gameover-panel').style.display = 'none';
+    document.getElementById('gameover-title-box').style.display = 'none';
+    document.getElementById('timer-box').style.display = 'block';
+    document.getElementById('controls-box').style.display = 'flex';
+
+    mineDigits = pickMineDigits();
+
+    // 게임 시작 전 지뢰 넘버를 전면 오버레이로 노출
+    const overlay = document.getElementById('mine-reveal-overlay');
+    document.getElementById('mine-reveal-numbers').textContent = mineDigits.join(', ');
+    overlay.style.display = 'flex';
+
+    grid = [];
+    for(let r=0;r<SIZE;r++){
+      const row = [];
+      for(let c=0;c<SIZE;c++) row.push(rnd());
+      grid.push(row);
+    }
+    playerR = 1; playerC = 1;
+    grid[playerR][playerC] = null;
+    prevR = null; prevC = null;
+    score = 0;
+    moveCount = 0;
+    mines = new Set();
+    pending = [{r: playerR, c: playerC, respawnAtMove: 2}];
+    gameOver = false;
+    explodedCell = null;
+    timeLeft = TIME_LIMIT;
+    setStatus('');
+    document.getElementById('status').style.fontWeight = 'normal';
+    document.getElementById('status').style.fontSize = '14px';
+    render();
+
+    if(timerInterval) clearInterval(timerInterval);
+    document.getElementById('timer').style.color = '#111';
+
+    setTimeout(() => {
+      overlay.style.display = 'none';
+      startTimer();
+    }, 2500);
+  }
+
+  function startTimer(){
+    timerInterval = setInterval(() => {
+      if(gameOver) { clearInterval(timerInterval); return; }
+      timeLeft--;
+      updateTimerDisplay();
+      if(timeLeft <= 10){
+        document.getElementById('timer').style.color = '#d32f2f';
+      }
+      if(timeLeft <= 0){
+        clearInterval(timerInterval);
+        endGame('time');
+      }
+    }, 1000);
+  }
+
+  function endGame(reason){
+    gameOver = true;
+    render();
+
+    // 타이머 영역을 GAME OVER 텍스트 영역으로 전환
+    document.getElementById('timer-box').style.display = 'none';
+    document.getElementById('gameover-title-box').style.display = 'block';
+    document.getElementById('gameover-subtext').textContent =
+      reason === 'mine' ? '지뢰가 터졌습니다!' : '시간이 종료되었습니다!';
+
+    setStatus('최종 점수: ' + score, false);
+    document.getElementById('status').style.fontWeight = '600';
+    document.getElementById('status').style.fontSize = '16px';
+
+    // 방향키 영역을 닉네임 등록/버튼 영역으로 전환
+    document.getElementById('controls-box').style.display = 'none';
+    document.getElementById('nickname-input').value = '';
+    document.getElementById('register-status').textContent = '';
+    document.getElementById('gameover-panel').style.display = 'flex';
+  }
+
+  function setStatus(msg, danger){
+    const el = document.getElementById('status');
+    el.textContent = msg;
+    el.style.color = danger ? '#d32f2f' : '#555';
+  }
+
+  function updateTimerDisplay(){
+    document.getElementById('timer').innerHTML = timeLeft + '<span style="font-size:16px; font-weight:500; margin-left:2px;">s</span>';
+  }
+
+  function render(){
+    updateTimerDisplay();
+    const board = document.getElementById('board');
+    board.innerHTML = '';
+    for(let r=0;r<SIZE;r++){
+      for(let c=0;c<SIZE;c++){
+        const cell = document.createElement('div');
+        const isPlayer = (r===playerR && c===playerC) && !gameOver;
+        const isExploded = explodedCell && explodedCell.r===r && explodedCell.c===c;
+        const isRevealedMine = gameOver && mines.has(key(r,c));
+        const val = grid[r][c];
+        cell.style.cssText = 'position:relative; width:84px; height:84px; border:1px solid #e0e0e0; border-radius:10px; background:' + ((isExploded || isRevealedMine) ? '#fdecea' : '#f4f4f4') + '; display:flex; align-items:center; justify-content:center;';
+
+        if(isExploded || isRevealedMine){
+          cell.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#d32f2f" stroke-width="1.8" aria-hidden="true" style="position:relative; z-index:2;"><circle cx="11" cy="13" r="8"/><path d="M11 5l1.5-2.5M16 4l1.5 1.5M14.5 2.5l2 2" stroke-linecap="round"/><circle cx="17" cy="4" r="1.3" fill="#d32f2f" stroke="none"/></svg>';
+        } else if(val !== null){
+          const numSpan = document.createElement('span');
+          numSpan.textContent = val;
+          numSpan.style.cssText = 'position:relative; z-index:2; font-size:22px; font-weight:600; color:' + (isPlayer ? '#ffffff' : '#111') + ';';
+          cell.appendChild(numSpan);
+        }
+
+        if(isPlayer){
+          const dot = document.createElement('div');
+          dot.style.cssText = 'position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:36px; height:36px; border-radius:50%; background:#1976d2; z-index:1;';
+          cell.appendChild(dot);
+        }
+
+        board.appendChild(cell);
+      }
+    }
+  }
+
+  function lastDigit(n){ return n % 10; }
+
+  function tryMove(dr, dc){
+    if(gameOver) return;
+    if(document.getElementById('mine-reveal-overlay').style.display !== 'none') return;
+    const nr = playerR + dr;
+    const nc = playerC + dc;
+    if(nr < 0 || nr >= SIZE || nc < 0 || nc >= SIZE) return;
+
+    // 직전에 밟았던 칸(현재 비어있는 칸)으로는 돌아갈 수 없음
+    if(prevR !== null && nr === prevR && nc === prevC) return;
+
+    if(mines.has(key(nr,nc))){
+      explodedCell = {r: nr, c: nc};
+      clearInterval(timerInterval);
+      endGame('mine');
+      return;
+    }
+
+    prevR = playerR; prevC = playerC;
+    playerR = nr; playerC = nc;
+    moveCount++;
+
+    const val = grid[nr][nc];
+    if(val !== null){
+      score += val;
+      grid[nr][nc] = null;
+      pending.push({r: nr, c: nc, respawnAtMove: moveCount + 2});
+
+      const d = lastDigit(score);
+      if(d === mineDigits[0] || d === mineDigits[1]){
+        mines.add(key(nr,nc));
+      }
+    }
+
+    pending = pending.filter(p => {
+      if(moveCount >= p.respawnAtMove){
+        grid[p.r][p.c] = rnd();
+        return false;
+      }
+      return true;
+    });
+
+    setStatus('');
+    render();
+  }
+
+  document.getElementById('up').addEventListener('click', () => tryMove(-1,0));
+  document.getElementById('down').addEventListener('click', () => tryMove(1,0));
+  document.getElementById('left').addEventListener('click', () => tryMove(0,-1));
+  document.getElementById('right').addEventListener('click', () => tryMove(0,1));
+
+  document.getElementById('btn-register-rank').addEventListener('click', async () => {
+    const nameInput = document.getElementById('nickname-input');
+    const name = nameInput.value.trim();
+    const statusEl = document.getElementById('register-status');
+    const btn = document.getElementById('btn-register-rank');
+    if(!name){
+      statusEl.style.color = '#d32f2f';
+      statusEl.textContent = '닉네임을 입력해주세요.';
+      return;
+    }
+    btn.disabled = true;
+    statusEl.style.color = '#777';
+    statusEl.textContent = '등록 중...';
+
+    const ok = await saveScore(score, name);
+
+    btn.disabled = false;
+    if(ok){
+      statusEl.style.color = '#1976d2';
+      statusEl.textContent = '랭킹에 등록되었습니다.';
+    } else {
+      statusEl.style.color = '#d32f2f';
+      statusEl.textContent = '등록에 실패했습니다. 다시 시도해주세요.';
+    }
+  });
+
+  document.getElementById('btn-gameover-restart').addEventListener('click', init);
+  document.getElementById('btn-gameover-rank').addEventListener('click', () => {
+    showScreen('rank');
+    renderRanking();
+  });
+
+  document.getElementById('btn-go-game').addEventListener('click', () => {
+    showScreen('game');
+    init();
+  });
+  document.getElementById('btn-go-rank').addEventListener('click', () => {
+    showScreen('rank');
+    renderRanking();
+  });
+  document.getElementById('btn-rank-back').addEventListener('click', () => {
+    showScreen('start');
+  });
+
+  document.addEventListener('keydown', function(e){
+    if(document.getElementById('screen-game').style.display === 'none') return;
+    const map = {ArrowUp:[-1,0], ArrowDown:[1,0], ArrowLeft:[0,-1], ArrowRight:[0,1]};
+    if(map[e.key]){
+      e.preventDefault();
+      tryMove(map[e.key][0], map[e.key][1]);
+    }
+  });
+
+  showScreen('start');
+})();
+</script>
+</body>
+</html>
