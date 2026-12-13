@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>지뢰심기</title>
+<meta name="claude:search" content="눈 덮인 바위산 위 3x3 석판에서 갑옷 입은 전사를 상하좌우로 움직여 숫자를 먹는 30초 3D 기억력 게임입니다. 총점 끝자리가 지뢰 넘버와 같으면 그 칸에 보이지 않는 지뢰가 심어지고, 밟으면 폭발합니다. 어두운 판타지 MMORPG풍 화면에 빛나는 숫자 룬과 화로 불빛이 있습니다.">
+<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Nanum+Myeongjo:wght@400;700;800&display=swap" rel="stylesheet">
@@ -70,6 +72,16 @@
   /* 로딩 */
   #loading .bar { width: 220px; height: 4px; background: rgba(255,255,255,.08); margin-top: 18px; overflow: hidden; }
   #loading .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--gold-dim), var(--gold-hi)); transition: width .2s; }
+  #loading .tap { display: none; margin-top: 22px; font-size: 15px; letter-spacing: 4px; color: var(--gold-hi); animation: pulse 1.6s infinite; cursor: pointer; }
+  #loading.ready { cursor: pointer; }
+  #loading.ready .tap { display: block; }
+  #loading.ready .bar, #loading.ready .pct { display: none; }
+  #mute { position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); z-index: 20; width: 44px; height: 44px; display: none; align-items: center; justify-content: center; border: 1px solid var(--gold-dim); background: rgba(12,14,20,.72); color: var(--gold-hi); cursor: pointer; padding: 0; }
+  #mute.show { display: flex; }
+  #mute svg { width: 22px; height: 22px; }
+  #mute .off { display: none; }
+  #mute.muted .on { display: none; }
+  #mute.muted .off { display: block; }
   #loading .pct { font-family: "Cinzel", serif; font-size: 12px; color: var(--muted); margin-top: 10px; letter-spacing: 3px; }
 
   /* 지뢰 넘버 공개 */
@@ -98,6 +110,7 @@
     grid-template-columns: repeat(3, 62px); grid-template-rows: repeat(2, 56px); gap: 8px; }
   #pad.show { display: grid; }
   @media (min-aspect-ratio: 1/1) { #pad { left: auto; right: max(28px, env(safe-area-inset-right)); transform: none; } }
+  @media (min-aspect-ratio: 1/1) { #start { justify-content: center !important; align-items: flex-start; padding-left: max(6vw, 16px) !important; } }
   .dir {
     border: 1px solid var(--gold-dim); background: rgba(12,14,20,.72); color: var(--gold-hi);
     font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center;
@@ -136,7 +149,12 @@
   <div class="subtitle">THE NORTHERN DUKE</div>
   <div class="bar"><i id="loadbar"></i></div>
   <div class="pct" id="loadpct">LOADING 0%</div>
+  <div class="tap">화면을 터치하세요</div>
 </div>
+<button id="mute" aria-label="소리 켜기/끄기">
+  <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+  <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
+</button>
 
 <div id="start" class="overlay" style="justify-content:flex-end; padding-bottom:max(28px, env(safe-area-inset-bottom));">
   <div class="frame">
@@ -218,7 +236,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
 
 const scene = new THREE.Scene();
-const FOG = new THREE.Color(0x2a3242);
+const FOG = new THREE.Color(0x1d355a);
 scene.fog = new THREE.FogExp2(FOG, 0.03);
 const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 200);
 
@@ -228,32 +246,33 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight 
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
-/* 하늘 */
+/* 하늘 + 배경막 (bg.jpg, 판 뒤쪽 반원) */
 {
   const g = new THREE.SphereGeometry(120, 32, 16);
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(0x070a14) }, mid: { value: new THREE.Color(0x1b2233) }, bot: { value: FOG } },
+    uniforms: { top: { value: new THREE.Color(0x030614) }, mid: { value: new THREE.Color(0x0d203c) }, bot: { value: FOG } },
     vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     fragmentShader: `uniform vec3 top, mid, bot; varying vec3 vP;
       void main(){ float h = vP.y; vec3 c = h > 0.12 ? mix(mid, top, smoothstep(0.12, 0.6, h)) : mix(bot, mid, smoothstep(-0.05, 0.12, h)); gl_FragColor = vec4(c,1.); }`
   });
-  scene.add(new THREE.Mesh(g, m));
-  // 달
-  const mc = document.createElement('canvas'); mc.width = mc.height = 256;
-  const x = mc.getContext('2d');
-  const gr = x.createRadialGradient(128, 128, 10, 128, 128, 128);
-  gr.addColorStop(0, 'rgba(255,250,235,1)'); gr.addColorStop(0.22, 'rgba(235,235,225,1)'); gr.addColorStop(0.26, 'rgba(180,195,220,.35)'); gr.addColorStop(1, 'rgba(120,140,180,0)');
-  x.fillStyle = gr; x.fillRect(0, 0, 256, 256);
-  const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(mc), fog: false, depthWrite: false, transparent: true }));
-  moon.position.set(-30, 34, -80); moon.scale.setScalar(26);
-  scene.add(moon);
+  const skyMesh = new THREE.Mesh(g, m); skyMesh.renderOrder = -2; scene.add(skyMesh);
+
+  const ARC = 2.7, R = 58, HORIZON = 0.55;          // 이미지 지평선 = 위에서 55%
+  const H = R * ARC * 9 / 16;                        // 16:9 비율 유지
+  const tex = new THREE.TextureLoader().load('bg.jpg');
+  tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.repeat.x = -1; tex.anisotropy = 4;
+  const cg = new THREE.CylinderGeometry(R, R, H, 64, 1, true, Math.PI - ARC / 2, ARC);
+  const back = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false, toneMapped: false, color: 0xd8e2f0 }));
+  back.position.y = -3.5 - (0.5 - HORIZON) * H;   // 지평선이 바닥 높이 근처에 오도록
+  back.renderOrder = -1;
+  scene.add(back);
 }
 
 /* 조명 */
-scene.add(new THREE.HemisphereLight(0x8ea4cc, 0x1e1a18, 0.55));
-const moonLight = new THREE.DirectionalLight(0xc8d6f0, 1.6);
-moonLight.position.set(-5, 10, 4);
+scene.add(new THREE.HemisphereLight(0x7f9fd6, 0x141a26, 0.6));
+const moonLight = new THREE.DirectionalLight(0xbcd0ff, 1.8);
+moonLight.position.set(1.5, 9, -7);   // 배경 속 달 방향(판 뒤쪽)
 moonLight.castShadow = true;
 moonLight.shadow.mapSize.set(2048, 2048);
 Object.assign(moonLight.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 30 });
@@ -279,13 +298,15 @@ const fbm = (x, y) => vnoise(x, y) * 0.5 + vnoise(x * 2.1, y * 2.1) * 0.25 + vno
     const x = p.getX(i), z = p.getZ(i), d = Math.hypot(x, z);
     const h = (fbm(x * 0.15, z * 0.15) - 0.5) * 1.6 * THREE.MathUtils.smoothstep(d, 4, 12) - 0.35;
     p.setY(i, h);
-    const sn = THREE.MathUtils.smoothstep(fbm(x * 0.35 + 7, z * 0.35), 0.38, 0.6);
-    const s = THREE.MathUtils.lerp(0.022 + hash(x, z) * 0.01, 0.2 + fbm(x * 0.8, z * 0.8) * 0.06, sn);
-    col.push(s * 0.92, s * 0.95, s * 1.06);
+    const s = 0.55 + fbm(x * 0.12 + 3, z * 0.12) * 0.35;   // 반복 무늬가 덜 보이게 넓은 명암 변화
+    col.push(s * 0.92, s * 0.96, s);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
-  const ground = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+  const gtex = new THREE.TextureLoader().load('ground.jpg');
+  gtex.colorSpace = THREE.SRGBColorSpace; gtex.wrapS = gtex.wrapT = THREE.RepeatWrapping; gtex.anisotropy = 8;
+  const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 15, uv.getY(i) * 15); // 6m마다 한 장 반복
+  const ground = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: gtex, vertexColors: true, roughness: 0.95 }));
   ground.receiveShadow = true;
   scene.add(ground);
 }
@@ -305,24 +326,14 @@ function makeRock(size, seed, snowy = 0.45) {
   const nrm = g.attributes.normal;
   for (let i = 0; i < p.count; i++) {
     const up = nrm.getY(i) + (hash(i, seed) - 0.5) * 0.25;
-    if (up > 1 - snowy) col.push(0.3, 0.32, 0.37);
-    else { const k = 0.03 + hash(i * 3.1, seed) * 0.025; col.push(k, k * 1.02, k * 1.1); }
+    if (up > 1 - snowy) col.push(0.24, 0.29, 0.4);
+    else { const k = 0.03 + hash(i * 3.1, seed) * 0.025; col.push(k, k * 1.08, k * 1.3); }
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true }));
   m.scale.setScalar(size);
   m.castShadow = m.receiveShadow = true;
   return m;
-}
-// 원경 산맥
-for (let i = 0; i < 26; i++) {
-  const a = (i / 26) * Math.PI * 2 + hash(i, 3) * 0.2;
-  const r = 34 + hash(i, 7) * 22;
-  const rock = makeRock(7 + hash(i, 9) * 9, i * 13.7, 0.6);
-  rock.scale.y *= 1.4 + hash(i, 5) * 1.6;
-  rock.position.set(Math.cos(a) * r, -1, Math.sin(a) * r - 6);
-  rock.castShadow = false;
-  scene.add(rock);
 }
 // 근경 바위
 const nearRocks = [[-3.6, -2.6, 0.55], [3.7, -2.4, 0.65], [-3.4, 0.6, 0.45], [3.5, 1.2, 0.5], [-2.2, -4.6, 0.9], [2.6, -4.9, 0.8], [-6.2, -2.0, 1.4], [6.4, -1.5, 1.3], [0.4, -7.5, 1.6], [-4.6, 3.6, 0.6], [4.8, 3.8, 0.7]];
@@ -537,7 +548,8 @@ Promise.all([
   hero.position.copy(cellPos(1, 1));
   play('idle', 0);
   makeRuneTextures(); buildRunes();
-  showTitle();
+  $('loading').classList.add('ready');
+  $('loading').addEventListener('pointerdown', () => { unlockAudio(); $('mute').classList.add('show'); showTitle(); }, { once: true });
 }).catch(err => { loadpct.textContent = '불러오기 실패: hero.glb 파일을 확인하세요'; console.error(err); });
 
 /* ================= 카메라 ================= */
@@ -641,6 +653,53 @@ function updateRunes(dt, t) {
   }
 }
 
+/* ================= 사운드 ================= */
+const SOUNDS = { intro: 'intro.mp3', bgm: 'bgm.mp3', explode: 'explode.mp3' };
+let actx = null, master = null, musicSrc = null, musicGain = null, wantMusic = null;
+const buffers = {};
+let muted = false;
+try { muted = localStorage.getItem('mine3d-muted') === '1'; } catch (e) {}
+function unlockAudio() {
+  if (actx) { actx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  actx = new AC();
+  master = actx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(actx.destination);
+  for (const [k, url] of Object.entries(SOUNDS)) {
+    fetch(url).then(r => r.arrayBuffer()).then(b => new Promise((res, rej) => actx.decodeAudioData(b, res, rej))).then(buf => {
+      buffers[k] = buf;
+      if (wantMusic && wantMusic.name === k) playMusic(k, wantMusic.opt);   // 늦게 도착하면 그때 재생
+    }).catch(e => console.warn('사운드 로드 실패', url, e));
+  }
+}
+function playMusic(name, opt) {
+  wantMusic = { name, opt };
+  if (!actx || !buffers[name]) return;
+  const src = actx.createBufferSource(); src.buffer = buffers[name];
+  src.loop = true; src.loopStart = opt.loopStart; src.loopEnd = Math.min(opt.loopEnd, buffers[name].duration);
+  const g = actx.createGain(); g.gain.value = opt.gain;
+  src.connect(g); g.connect(master); src.start();
+  musicSrc = src; musicGain = g;
+}
+function stopMusic(fade = 0.3) {
+  wantMusic = null;
+  if (!musicSrc || !actx) return;
+  const t = actx.currentTime, g = musicGain, s = musicSrc;
+  g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + fade);
+  s.stop(t + fade + 0.05);
+  musicSrc = musicGain = null;
+}
+function sfx(name, gain = 1) {
+  if (!actx || !buffers[name]) return;
+  const src = actx.createBufferSource(); src.buffer = buffers[name];
+  const g = actx.createGain(); g.gain.value = gain; src.connect(g); g.connect(master); src.start();
+}
+function setMuted(m) {
+  muted = m; $('mute').classList.toggle('muted', m);
+  if (master) master.gain.setTargetAtTime(m ? 0 : 1, actx.currentTime, 0.05);
+  try { localStorage.setItem('mine3d-muted', m ? '1' : '0'); } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (!actx) return; document.hidden ? actx.suspend() : actx.resume(); });
+
 /* ================= 진행 ================= */
 const $ = id => document.getElementById(id);
 function show(id, on) { $(id).classList.toggle('show', on); }
@@ -651,6 +710,7 @@ function showTitle() {
   resetBoardVisual(); clearMines();
   hero.position.copy(cellPos(1, 1)); targetYaw = 0; hero.rotation.y = 0; play('idle', 0.3);
   for (const m of runes) m.userData.target = 0;
+  stopMusic(0.4); playMusic('intro', { loopStart: 2.0, loopEnd: 39.9, gain: 1.0 });
 }
 
 function clearMines() { mineMarkers.forEach(m => scene.remove(m)); mineMarkers.length = 0; }
@@ -671,6 +731,7 @@ function init() {
   show('start', false); show('gameover', false);
   $('reveal-nums').textContent = mineDigits.join(', ');
   phase = 'reveal'; show('reveal', true);
+  stopMusic(0.3); playMusic('bgm', { loopStart: 0.1, loopEnd: 35.48, gain: 0.55 });
   for (const m of runes) { m.userData.target = 0; m.userData.a = 0; }
   updateTimer();
   setTimeout(() => {
@@ -696,12 +757,13 @@ function onExplode() {
   tileAt(explodedCell.r, explodedCell.c).material.emissive.setHex(0x801000);
   setRune(explodedCell.r, explodedCell.c, null);
   play('kneel', 0.08);
+  stopMusic(0.25); sfx('explode', 0.75);
   setTimeout(() => endGame('mine'), 1500);
 }
 
 function endGame(reason) {
   gameOver = true; phase = 'over'; queued = null;
-  if (reason === 'time' && !moving) play('idle', 0.2);
+  if (reason === 'time') { if (!moving) play('idle', 0.2); stopMusic(0.25); sfx('explode', 0.75); }
   show('pad', false); show('hud', false);
   // 숨겨진 지뢰 공개
   for (const k of mines) {
@@ -740,6 +802,8 @@ canvas.addEventListener('pointerup', e => {
 $('btn-start').addEventListener('click', init);
 $('btn-restart').addEventListener('click', init);
 $('btn-home').addEventListener('click', showTitle);
+$('mute').addEventListener('click', () => { unlockAudio(); setMuted(!muted); });
+$('mute').classList.toggle('muted', muted);
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
